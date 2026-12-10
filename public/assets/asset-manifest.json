@@ -1,0 +1,12 @@
+{
+  "asset": "af-01.glb",
+  "objects": 67,
+  "source": "tools/art/build_prototype.py",
+  "provenance": "Original procedural geometry and materials. No third-party artwork.",
+  "forward": "+X",
+  "units": "metres",
+  "liveries": [
+    "blue (source)",
+    "coral (runtime paint material variant)"
+  ]
+}

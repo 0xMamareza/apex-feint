@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>APEX FEINT / presentation proof</title>
+<style>body{margin:0;background:#101b24}canvas{width:100vw;height:100dvh;display:block}nav{position:fixed;bottom:8px;left:8px;right:8px;display:flex;flex-wrap:wrap;gap:4px}button{background:#15232c;border:1px solid #718694;color:#eee9db;padding:8px;font:12px system-ui}output{position:fixed;top:8px;left:8px;color:#ddd9cc;font:12px monospace}</style>
+<canvas></canvas><output>Renderer-only presentation controls · not gameplay</output><nav></nav>
+<script type="module">
+import {createRaceScene} from './scene.js';
+window.view=createRaceScene(document.querySelector('canvas'),{reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches});view.setMode('race');
+let progress=.02,running=false,last;
+function paint(){view.setFrame({progress:[progress,progress-.015],lane:[-2.15,2.15],speed:running?[.8,.78]:[0,0]});}paint();
+function button(name,action){const b=document.createElement('button');b.textContent=name;b.onclick=action;document.querySelector('nav').append(b);}
+for(const c of ['control','chase','trackside','map','auto'])button(c,()=>view.setCamera(c));
+for(const [s,p]of [['Harbour',.02],['Breakwater',.42],['Lighthouse',.78]])button(s,()=>{progress=p;running=false;paint();});
+for(const condition of ['clear-night','clear-day','wet-day','wet-night','snow-day','snow-night'])button(condition,()=>view.setConditions(condition));
+button('Drive public lap',()=>{running=true;last=undefined;view.setEvent({type:'reset',confirmed:true});});button('Hold',()=>{running=false;paint();});
+button('Unconfirmed finish',()=>view.setEvent({type:'finish',confirmed:false}));button('Confirmed finish',()=>view.setEvent({type:'finish',confirmed:true}));button('Reset event',()=>view.setEvent({type:'reset',confirmed:true}));
+function tick(now){if(running){progress+=last===undefined?0:Math.min((now-last)/1000,.05)*.08;paint();}last=now;requestAnimationFrame(tick);}requestAnimationFrame(tick);
+</script>

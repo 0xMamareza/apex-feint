@@ -1,0 +1,4 @@
+# Keep the release and mock benchmark hash inputs byte-identical across checkouts.
+chain/contracts/ApexFeint.sol -text
+chain/reports/upgrade-baseline/ApexFeint.sol.txt -text
+*.glb binary

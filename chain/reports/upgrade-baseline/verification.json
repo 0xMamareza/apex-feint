@@ -1,0 +1,76 @@
+{
+  "verifiedAt": "2026-12-06T15:17:52.338Z",
+  "node": "v26.7.0",
+  "network": "hardhat-local-mock-only",
+  "steps": [
+    {
+      "name": "compile",
+      "command": "node node_modules/hardhat/internal/cli/cli.js compile --force",
+      "status": 0
+    },
+    {
+      "name": "tests",
+      "command": "node node_modules/hardhat/internal/cli/cli.js test",
+      "status": 0
+    },
+    {
+      "name": "abi-export",
+      "command": "node scripts/export-abi.cjs",
+      "status": 0
+    }
+  ],
+  "runtimeBytecodeBytes": 12864,
+  "abiEntries": 34,
+  "testsPassed": 78,
+  "dependencies": {
+    "@fhevm/solidity": "0.11.1",
+    "@fhevm/host-contracts": "0.10.0",
+    "@fhevm/hardhat-plugin": "0.4.2",
+    "@fhevm/mock-utils": "0.4.2",
+    "@zama-fhe/relayer-sdk": "0.4.1",
+    "hardhat": "2.30.0",
+    "ethers": "6.17.0"
+  },
+  "secondSubmitSamples": 255,
+  "worstSecondSubmit": {
+    "globalHCU": 10805632,
+    "maxHCUDepth": 1677000,
+    "gasUsed": 2697842
+  },
+  "explicitPlanGasLimit": 6000000,
+  "concurrentEstimateRegression": {
+    "firstPathEstimate": 305904,
+    "secondPathGasUsed": 2182762,
+    "outOfGasProven": true
+  },
+  "solo": {
+    "samples": 71,
+    "worst": {
+      "globalHCU": 10805632,
+      "maxHCUDepth": 1677000,
+      "gasUsed": 2655145
+    },
+    "byStage": {
+      "create": {
+        "globalHCU": 1554960,
+        "maxHCUDepth": 243000,
+        "gasUsed": 1215354
+      },
+      "plan": {
+        "globalHCU": 10805632,
+        "maxHCUDepth": 1677000,
+        "gasUsed": 2655145
+      },
+      "publish": {
+        "globalHCU": 0,
+        "maxHCUDepth": 0,
+        "gasUsed": 118791
+      }
+    },
+    "completeReceiptCount": 7,
+    "allTwelveWindowOptionsCovered": true,
+    "exhaustiveFundingPlans": 64
+  },
+  "pvpCompleteReceiptCount": 11,
+  "contractSHA256": "79dd085f8be4c26aa4e7e48d0773ca10c9745289ddb6277f8c4166ea7bc4d1c4"
+}

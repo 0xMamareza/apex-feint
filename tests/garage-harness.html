@@ -1,0 +1,8 @@
+<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Garage isolated integration harness</title><link rel="icon" href="data:,"><style>body{margin:0;background:#0a1119;color:#f7f9fa;font-family:system-ui}#harness{padding:24px}button{min-height:44px}</style></head><body><main id="harness"><button id="open">Garage</button><button id="rebuild">Next run</button><output id="applied"></output><div id="garage"></div></main><script type="module">
+import { mountGarage } from '../src/garage.js';
+import { readGarageLook } from '../src/scene/garage-state.js';
+window.garage=mountGarage(document.querySelector('#garage'), {onApply(look){document.querySelector('#applied').textContent=JSON.stringify(look);}});
+document.querySelector('#open').onclick=()=>window.garage.open();
+document.querySelector('#rebuild').onclick=()=>{document.querySelector('#applied').textContent=JSON.stringify(readGarageLook());};
+window.harnessReady=true;
+</script></body></html>

@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="The calls are yours. The race is theirs. A head-to-head motorsport strategy game.">
+  <meta name="theme-color" content="#0a1119"><link rel="icon" href="/mark.svg" type="image/svg+xml"><title>APEX FEINT — Harbour Circuit</title>
+</head>
+<body>
+  <main id="app" data-screen="home">
+    <canvas id="track-canvas" aria-hidden="true"></canvas><div class="shade" aria-hidden="true"></div>
+    <header class="top">
+      <button id="home" class="brand" aria-label="APEX FEINT home"><img src="/mark.svg" alt=""><span>APEX<span class="brand-ghost"> FEINT</span></span></button>
+      <div class="topright"><button id="rules" class="utility">How to play</button><button id="sound" class="utility" aria-pressed="false" aria-label="Sound">Sound <b>off</b></button></div>
+    </header>
+    <section id="landing" class="landing" aria-labelledby="title">
+      <div class="hero"><p class="kicker"><span>01</span> HARBOUR CIRCUIT / PRESSURE DUEL</p>
+        <h1 id="title" aria-label="APEX FEINT"><span>APEX</span><em>FEINT</em></h1>
+        <p class="tagline">Show your speed. Hide your strategy.</p><p class="intro">Two laps under the lights. Save your charge for Lighthouse Bend, then decide: attack, defend, or bluff.</p>
+        <div class="practice-entry"><button id="practice" class="primary">Play Practice <span aria-hidden="true">↗</span></button><span>No wallet needed</span></div>
+        <div class="race-modes" role="group" aria-label="Confidential race modes"><button id="solo" class="mode-card"><mark>SEALED RACE</mark><strong>Single Player</strong><small>Race a rival with a hidden strategy</small></button><button id="duel" class="mode-card"><mark>INVITE DUEL</mark><strong>Multiplayer</strong><small>Go head-to-head with a friend</small></button></div>
+        <div class="paddock-tools"><button id="garage" class="utility" type="button">Garage</button><button id="notebook" class="utility" type="button">Race notebook</button><div class="practice-weather"><label for="conditions">Practice conditions</label><select id="conditions" class="utility"><option value="clear-night">Clear night</option><option value="clear-day">Clear day</option><option value="wet-night">Rain at night</option><option value="wet-day">Rain by day</option><option value="snow-night">Snow at night</option><option value="snow-day">Snow by day</option></select></div><p id="paddock-note" role="status" hidden></p></div>
+      </div>
+      <aside class="feed" aria-label="Exhibition information"><div class="feed-live"><i></i> EXHIBITION</div><div>HARBOUR CIRCUIT</div><small>REAL-TIME 3D · DEMONSTRATION</small></aside>
+    </section>
+    <section id="race" class="race" aria-label="Race control" hidden>
+      <aside class="tower" aria-label="Confirmed standings"><div class="panel-label">TIMING TOWER <span id="mode">PRACTICE</span></div><div id="standings"></div><small id="tower-foot">Grid · no sector recorded</small></aside>
+      <aside class="trackinfo"><div class="panel-label"><span>HARBOUR</span><span id="sector-count">L1/2 · S1</span></div><svg id="trackmap" viewBox="0 0 220 140" aria-label="Circuit map"><path id="map-base"/><path id="map-line"/><circle id="map-one" r="5"/><circle id="map-two" r="5"/></svg><div class="map-key" aria-hidden="true"><span>07 VEGA</span><span>21 SABLE</span></div></aside>
+      <div class="race-bottom">
+        <ol class="stint-strip" aria-label="Race checkpoints" id="stint-strip"><li>01 <span>Harbour</span></li><li>02 <span>Breakwater</span></li><li class="pressure">03 <span>Lighthouse</span></li><li>04 <span>Harbour</span></li><li>05 <span>Breakwater</span></li><li class="pressure">06 <span>Lighthouse</span></li></ol>
+        <div class="viewline"><div class="camera" role="group" aria-label="Camera"><button data-camera="control" aria-pressed="true">Race Control</button><button data-camera="chase" aria-pressed="false">Chase</button><button data-camera="trackside" aria-pressed="false">Trackside</button><button data-camera="director" aria-pressed="false" title="Automatic cuts during race playback; steady Race Control while choosing">Director</button><button data-camera="map" aria-pressed="false">Map</button></div><button id="exit-replay" class="utility" hidden>Exit replay</button></div>
+        <section class="command" id="command" aria-label="Pit wall commands">
+          <div class="brief"><div class="micro" id="phase-title">CALL 1/6 · YOUR CALL</div><h2 id="sector-name">Harbour Straight</h2><p id="status" role="status">Choose an order for this sector.</p><p id="race-feedback" role="status"></p></div>
+          <div class="meters" role="group" aria-label="Your private telemetry">
+            <div><label for="tyre-meter">Tyres</label><b id="tyre" data-testid="tyre">68%</b><meter id="tyre-meter" min="0" max="100" value="68">68%</meter></div>
+            <div><label for="energy-meter">Energy</label><b id="energy">66%</b><meter id="energy-meter" min="0" max="100" value="66">66%</meter></div>
+            <button type="button" class="utility telemetry-unlock" id="telemetry-unlock" aria-label="Unlock my telemetry" aria-describedby="telemetry-signature" hidden>Unlock my telemetry <small id="telemetry-signature">Wallet signature. No gas fee.</small></button>
+          </div>
+          <div id="controls" class="controls">
+            <div class="call-editor">
+              <div id="plan-slots" class="plan-slots" role="group" aria-label="Plan sectors" hidden><button type="button" class="utility" data-slot="0" aria-pressed="true"></button><button type="button" class="utility" data-slot="1" aria-pressed="false"></button></div>
+              <div class="orders" role="group" aria-label="Race call">
+                <button data-call="1" aria-pressed="false"><span><kbd>1</kbd> Push</span><small id="push-effect">−34 energy</small></button>
+                <button data-call="0" aria-pressed="false"><span><kbd>2</kbd> Conserve</span><small id="recharge">+18 energy</small></button>
+                <button data-call="2" aria-pressed="false"><span><kbd>3</kbd> Pit</span><small>Fresh tyres</small></button>
+                <button data-call="3" class="pressure-call" aria-pressed="false" hidden><span><kbd>4</kbd> Attack</span><small>−38 energy</small></button>
+                <button data-call="4" class="pressure-call" aria-pressed="false" hidden><span><kbd>5</kbd> Cover</span><small>−18 energy</small></button>
+              </div>
+            </div>
+            <button id="lock" class="primary lock" disabled><span id="lock-label">Lock call</span> <b aria-hidden="true">↗</b></button>
+          </div>
+          <div id="online-actions" class="online-actions" hidden></div>
+        </section>
+      </div>
+      <section id="result" class="result" aria-label="Finish result" hidden></section>
+    </section>
+    <footer><span>APEX FEINT / HARBOUR CIRCUIT</span><small>This project is not audited, endorsed or operated by Zama. Use at your own risk.</small></footer>
+    <dialog id="modal" aria-labelledby="modal-title"><button id="close" aria-label="Close" class="utility close">×</button><div id="modal-body"></div></dialog>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>

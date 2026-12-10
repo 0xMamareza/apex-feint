@@ -1,0 +1,33 @@
+/* The notebook is optional; the full Practice button remains the primary entrance. */
+.paddock-tools .practice-weather{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+dialog:has(.harbour-challenges){width:min(94vw,680px);padding:24px;overflow:auto}
+.harbour-challenges{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.harbour-challenges>h3,.harbour-challenges>p{grid-column:1/-1}
+.harbour-challenges h3,.local-history h3{margin:8px 0 0;font:700 25px/1 var(--display);text-transform:uppercase}
+.harbour-challenges>p,.local-history>p{font-size:14px}
+.harbour-challenges article{border:1px solid var(--line);border-top:2px solid var(--blue);background:#121f2b;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.challenge-heading{display:flex;align-items:start;gap:8px;justify-content:space-between}
+.challenge-heading h4{margin:0;font:700 25px/1 var(--display);text-transform:uppercase}
+.challenge-heading span{font:500 10px var(--mono);color:var(--mute);white-space:nowrap}
+.challenge-heading [data-challenge-status=cleared]{color:var(--lime)}
+.harbour-challenges article p{font-size:14px;flex:1}
+.harbour-challenges article button{font-size:17px;padding:8px;text-align:left}
+.harbour-challenges .harbour-milestone{font-size:13px;color:var(--mute);line-height:1.45}
+.harbour-badge{color:var(--lime)!important;font:500 11px/1.5 var(--mono);text-transform:uppercase;letter-spacing:.04em}
+.local-history{margin-top:20px;padding-top:10px;border-top:1px solid var(--line)}
+#local-races{list-style:none;padding:0;margin:12px 0}
+#local-races li{display:grid;gap:3px;padding:9px 0;border-bottom:1px solid #293745}
+#local-races b{font-size:15px;color:var(--ink)}
+#local-races span{font-size:13px;line-height:1.4;color:#c6d1de}
+#local-races time,.local-history small{font-size:12px;color:var(--mute)}
+.local-history small{display:block;line-height:1.4;margin-top:8px}
+#history-storage{color:var(--blue);margin-bottom:10px}
+.result .challenge-title{font-size:clamp(36px,5vw,58px)}
+@media(max-width:600px){
+  dialog:has(.harbour-challenges){padding:18px}
+  .harbour-challenges{grid-template-columns:1fr}
+  .challenge-heading h4{font-size:25px}
+  .result:has(.challenge-title){padding:16px;top:42%}
+  .result:has(.challenge-title) .hero-actions{gap:7px}
+  .result:has(.challenge-title) .secondary{font-size:17px}
+}

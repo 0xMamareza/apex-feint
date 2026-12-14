@@ -14,8 +14,9 @@ async function harness() {
   const context = await browser.newContext();
   const page = await context.newPage();
   await page.route('http://apex-audio.test/**', async route => {
-    if (new URL(route.request().url()).pathname === '/audio.js') {
-      return route.fulfill({ contentType: 'text/javascript', body: await readFile(new URL('../src/audio.js', import.meta.url), 'utf8') });
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/audio.js' || path === '/audio-score.js') {
+      return route.fulfill({ contentType: 'text/javascript', body: await readFile(new URL(`../src${path}`, import.meta.url), 'utf8') });
     }
     return route.fulfill({ contentType: 'text/html', body: '<button id="sound" aria-label="Sound"><b>off</b></button><script type="module">import {raceAudio} from "/audio.js"; window.audio=raceAudio(document.querySelector("button")); window.ready=true;</script>' });
   });
@@ -39,7 +40,7 @@ async function harness() {
         const s = super.createBufferSource(), start = s.start.bind(s), stop = s.stop.bind(s), connect = s.connect.bind(s), record = {};
         let filter;
         s.connect = target => { filter = target; return connect(target); };
-        s.start = at => { Object.assign(record, { at, loop: s.loop, filter: filter.type, frequency: filter.frequency?.value }); window.probe.noise.push(record); start(at); };
+        s.start = at => { Object.assign(record, { at, loop: s.loop, duration: s.buffer.duration, sampleRate: s.buffer.sampleRate, filter: filter.type, frequency: filter.frequency?.value }); window.probe.noise.push(record); start(at); };
         s.stop = at => { record.end=at; stop(at); };
         return s;
       }
@@ -107,20 +108,21 @@ test('opt-in produces real signal, mute suppresses cues, and visibility suspends
   } finally { await context.close(); }
 });
 
-test('race score uses broken kicks and sparse metallic identity instead of an arpeggio loop', async () => {
+test('new racing score plays authored, non-looping instrument samples rather than the rejected oscillator arrangement', async () => {
   const { page, context } = await harness();
   try {
     await page.evaluate(() => window.audio.setPhase('race'));
     await optIn(page);
     await page.waitForTimeout(3800);
+    const samples = await page.evaluate(() => window.probe.noise.filter(s => !s.loop));
+    assert.ok(samples.length >= 35, 'full-speed breakbeat, bass and hook use locally rendered instrument samples');
+    assert.ok(samples.every(s => s.sampleRate === 24000), 'music cache stays bounded even on higher-rate audio devices');
     const voices = await page.evaluate(() => window.probe.oscillators);
-    const kicks = voices.filter(o => o.type === 'sine' && o.events[0]?.[0] === 145);
-    assert.ok(kicks.length >= 8, 'two bars have the new low kick');
-    const sixteenth = 60 / 136 / 4;
-    const positions = kicks.map(k => Math.round((k.at - kicks[0].at) / sixteenth));
-    assert.deepEqual(positions.slice(0, 8), [0, 3, 7, 10, 16, 22, 26, 30], 'authored alternating broken-beat bars, not four-on-the-floor');
-    const melody = voices.filter(o => o.events[0]?.[0] > 350 && o.events[0]?.[0] !== 400);
-    assert.ok(melody.length <= 8, 'identity leaves space, not a continuous treble arpeggio');
+    assert.equal(voices.filter(o => o.events[0]?.[0] === 145).length, 0, 'old Breakwater kick arrangement is gone');
+    const levels = [];
+    for (let i=0;i<8;i++) { levels.push(await page.evaluate(() => window.level())); await page.waitForTimeout(95); }
+    assert.ok(Math.max(...levels) > .015, 'native racing output has energy');
+    assert.ok(Math.max(...levels) < .7, 'music leaves engine and SFX headroom');
   } finally { await context.close(); }
 });
 
@@ -155,16 +157,18 @@ test('phase changes strip drums from decisions and motion updates do not allocat
     assert.equal(updates.targets, 0, 'motion automation is batched on the audio scheduler, not every frame');
     await page.evaluate(() => window.audio.setPhase('grid'));
     await page.waitForTimeout(200);
-    const start = await page.evaluate(() => window.probe.oscillators.length);
-    await page.waitForTimeout(2000);
-    const decisionVoices = await page.evaluate(start => window.probe.oscillators.slice(start), start);
-    assert.equal(decisionVoices.filter(o=>o.events[0]?.[0]===145||o.events[0]?.[0]===184).length, 0, 'no kick or snare while deciding');
-    await page.evaluate(() => window.audio.setPhase('finish'));
-    const finishStart = await page.evaluate(() => window.probe.oscillators.length);
-    await page.waitForTimeout(3800);
-    const finishVoices = await page.evaluate(start => window.probe.oscillators.slice(start), finishStart);
-    assert.ok(finishVoices.length > 0, 'finish has a music bed');
-    assert.equal(finishVoices.filter(o=>o.events[0]?.[0]===145||o.events[0]?.[0]===184).length, 0, 'finish has no driving drums');
+    async function checkQuietPhase(phase) {
+      const start = await page.evaluate(phase => {
+        window.audio.setPhase(phase);
+        return window.probe.noise.length;
+      }, phase);
+      await page.waitForFunction(start => window.probe.noise.length >= start + 3, start);
+      const samples = await page.evaluate(start => window.probe.noise.slice(start), start);
+      assert.ok(samples.every(s => !s.loop && Math.abs(s.duration - 2.4) < .001), `${phase} plays sustained pads, not drums`);
+      await page.waitForFunction(() => window.level() > .003);
+    }
+    await checkQuietPhase('grid');
+    await checkQuietPhase('finish');
   } finally { await context.close(); }
 });
 

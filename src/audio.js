@@ -1,14 +1,12 @@
-// Original "Breakwater / 136": broken drums, D-minor sub and a sparse steel ID.
-// Synthesized locally; no recordings, services, licenses or sound before opt-in.
+// Original Redline Relay score, with a separate public engine/SFX mix.
+// Everything is synthesized locally, only after an explicit Sound gesture.
+import { createScorePlayer, SIXTEENTH } from './audio-score.js';
 export function raceAudio(button) {
   let ctx, master, music, effects, bed, engineGain, motorFilter, roadGain, crowdGain, musicFilter, idleGain;
-  let timer, enabled=false, disposed=false, noise, phase='grid', beat=0, next=0;
+  let timer, enabled=false, disposed=false, noise, score, phase='grid', beat=0, next=0;
   let publicMotion=0, motionAt=-Infinity, crowdLevel=.3;
   const active=new Set(), persistent=[], motors=[], lastCue=new Map();
-  const hz=n=>440*2**((n-69)/12), step=60/136/4;
-  const roots=[38,38,34,34,36,36,38,33];
-  const kicks=[[0,3,7,10],[0,6,10,14],[0,3,8,11],[0,7,10]];
-  const subs=[[0,3,6,10,14],[0,6,10],[0,3,8,11],[0,7,14]];
+  const hz=n=>440*2**((n-69)/12);
   const live=()=>enabled&&ctx?.state==='running'&&!document.hidden&&!disposed;
   function own(source,nodes){
     active.add(source);
@@ -47,41 +45,8 @@ export function raceAudio(button) {
     motionMix();
     if(next<ctx.currentTime)next=ctx.currentTime+.035;
     while(next<ctx.currentTime+.13){
-      const pos=beat%16,bar=Math.floor(beat/16)%8,phrase=Math.floor(beat/128)%2;
-      const race=phase==='race',exhibit=phase==='exhibition',finish=phase==='finish';
-      const moving=race||exhibit,breakdown=bar===7&&pos>=8,root=roots[bar];
-      // Alternating broken bars and an eighth-bar air pocket; never a toy arp.
-      if(moving&&!breakdown&&kicks[bar%4].includes(pos)&&(race||pos===0||pos===10)){
-        voice(music,145,next,.2,race?.32:.24,'sine',42);
-        air(music,next,.025,.025,'highpass',4200);
-      }
-      if(moving&&!breakdown&&subs[bar%4].includes(pos)&&(race||pos===0||pos===6)){
-        const note=root+(pos===14&&bar%2===0?7:0),len=pos===0?.34:.21;
-        voice(music,hz(note),next,len,.19,'sine');
-        voice(music,hz(note+12),next,len*.8,.032,'triangle');
-      }
-      if(moving&&!breakdown&&(pos===4||pos===12)){
-        air(music,next,.12,race?.16:.09,'bandpass',1850);
-        voice(music,184,next,.085,.075,'triangle',112);
-      }
-      if(moving&&!breakdown&&[2,6,9,14].includes(pos)&&(race||pos===6)){
-        air(music,next+(pos===9?.009:0),pos===14?.075:.035,pos===9?.018:.034,'highpass',7100);
-      }
-      if(race&&bar%4===3&&pos===15&&!breakdown)air(music,next,.055,.036,'bandpass',2600);
-      // Three inharmonic steel hits over four bars identify the score, with space.
-      if(moving&&((bar%4===0&&(pos===0||pos===3))||(bar%4===1&&pos===14))){
-        const note=pos===3?75:pos===14?69:74,freq=hz(note+(phrase&&bar>=4?-12:0));
-        voice(music,freq,next,.28,.034,'sine');
-        voice(music,freq*1.483,next,.13,.012,'sine');
-      }
-      // Decisions lose the drums and bright ID; finish is a spacious resolving bed.
-      if(pos===0&&(bar%2===0||moving)){
-        const level=moving?.021:finish?.043:.032;
-        voice(music,hz(root+12),next,finish?1.35:1.1,level,'triangle');
-        voice(music,hz(root+(finish?19:22)),next,1.25,level*.6,'sine');
-      }
-      if(!moving&&!finish&&bar%2===1&&pos===8)air(music,next,.16,.018,'bandpass',760);
-      next+=step;beat++;
+      score.step(beat,phase,next);
+      next+=SIXTEENTH;beat++;
     }
   }
   function sync(){
@@ -93,7 +58,7 @@ export function raceAudio(button) {
     master.gain.cancelScheduledValues(now);master.gain.setTargetAtTime(on?.7:0,now,on?.025:.009);
     music.gain.setTargetAtTime(phase==='race'?.43:.48,now,.2);
     idleGain.gain.setTargetAtTime(phase==='grid'?.03:phase==='finish'?.02:0,now,.16);
-    musicFilter.frequency.setTargetAtTime(phase==='race'?7800:phase==='exhibition'?5600:1800,now,.25);
+    musicFilter.frequency.setTargetAtTime(phase==='race'?10500:phase==='exhibition'?7800:2200,now,.25);
     bed.gain.setTargetAtTime(phase==='race'?.026:.02,now,.35);motionMix();
     if(on&&!timer){next=now+.04;tick();timer=setInterval(tick,42);}
     if(!on){
@@ -110,9 +75,10 @@ export function raceAudio(button) {
     const limiter=ctx.createDynamicsCompressor();limiter.threshold.value=-12;limiter.knee.value=12;limiter.ratio.value=5;limiter.attack.value=.004;limiter.release.value=.18;limiter.connect(ctx.destination);
     master=gain(0,limiter);musicFilter=ctx.createBiquadFilter();musicFilter.type='lowpass';musicFilter.frequency.value=1550;musicFilter.Q.value=.55;musicFilter.connect(master);
     music=gain(.48,musicFilter);effects=gain(.74,master);bed=gain(0,master);crowdGain=gain(0,master);
-    // A soft D/A pedal keeps decision audio present without restarting a melody.
+    score=createScorePlayer(ctx,music,own);
+    // A soft F#/C# pedal keeps decision audio present between authored pad chords.
     idleGain=gain(0,music);
-    for(const note of [50,57]){
+    for(const note of [54,61]){
       const tone=ctx.createOscillator(),level=gain(.5,idleGain);
       tone.type='sine';tone.frequency.value=hz(note);tone.connect(level);tone.start();persistent.push(tone);
     }
@@ -222,6 +188,7 @@ export function raceAudio(button) {
       enabled=false;sync();disposed=true;clearInterval(timer);document.removeEventListener('visibilitychange',sync);button.onclick=null;
       button.setAttribute('aria-pressed','false');label('off');
       for(const source of persistent){try{source.stop();}catch{/* already stopped */}}
+      score?.dispose();
       if(ctx)void ctx.close();
     },
   };

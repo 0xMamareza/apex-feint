@@ -10,18 +10,24 @@ const browser = await chromium.launch({
 });
 after(() => browser.close());
 
-async function harness() {
+async function harness({failFirst=false}={}) {
   const context = await browser.newContext();
   const page = await context.newPage();
+  let trackRequests=0;
   await page.route('http://apex-audio.test/**', async route => {
     const path = new URL(route.request().url()).pathname;
-    if (path === '/audio.js' || path === '/audio-score.js') {
+    if (path === '/audio.js') {
       return route.fulfill({ contentType: 'text/javascript', body: await readFile(new URL(`../src${path}`, import.meta.url), 'utf8') });
+    }
+    if(path==='/assets/medium-alert-loop.mp3'){
+      trackRequests++;
+      if(failFirst&&trackRequests===1)return route.fulfill({status:503,body:'Unavailable'});
+      return route.fulfill({contentType:'audio/mpeg',body:await readFile(new URL('../src/assets/medium-alert-loop.mp3',import.meta.url))});
     }
     return route.fulfill({ contentType: 'text/html', body: '<button id="sound" aria-label="Sound"><b>off</b></button><script type="module">import {raceAudio} from "/audio.js"; window.audio=raceAudio(document.querySelector("button")); window.ready=true;</script>' });
   });
   await page.addInitScript(() => {
-    window.probe = { contexts: [], oscillators: [], noise: [], targets: 0, meter: null };
+    window.probe = { contexts: [], oscillators: [], noise: [], tracks: [], targets: 0, meter: null };
     const target = AudioParam.prototype.setTargetAtTime;
     AudioParam.prototype.setTargetAtTime = function(...args) { window.probe.targets++; return target.apply(this,args); };
     const AC = window.AudioContext;
@@ -40,7 +46,15 @@ async function harness() {
         const s = super.createBufferSource(), start = s.start.bind(s), stop = s.stop.bind(s), connect = s.connect.bind(s), record = {};
         let filter;
         s.connect = target => { filter = target; return connect(target); };
-        s.start = at => { Object.assign(record, { at, loop: s.loop, duration: s.buffer.duration, sampleRate: s.buffer.sampleRate, filter: filter.type, frequency: filter.frequency?.value }); window.probe.noise.push(record); start(at); };
+        s.start = (...args) => {
+          const at=args[0];
+          if(s.buffer.duration>30){
+            const meter=this.createAnalyser();connect(meter);window.probe.tracks.push({meter,node:s});
+          }else{
+            Object.assign(record,{at,loop:s.loop,duration:s.buffer.duration,filter:filter.type,frequency:filter.frequency?.value});window.probe.noise.push(record);
+          }
+          start(...args);
+        };
         s.stop = at => { record.end=at; stop(at); };
         return s;
       }
@@ -49,15 +63,15 @@ async function harness() {
         c.connect(a); window.probe.meter = a; return c;
       }
     };
-    window.level = () => {
-      const a = window.probe.meter; if (!a) return 0;
+    window.level = (musicOnly=false) => {
+      const a = musicOnly?window.probe.tracks[0]?.meter:window.probe.meter; if (!a) return 0;
       const values = new Float32Array(a.fftSize); a.getFloatTimeDomainData(values);
       return Math.sqrt(values.reduce((sum, n) => sum + n * n, 0) / values.length);
     };
   });
   await page.goto('http://apex-audio.test/');
   await page.waitForFunction(() => window.ready);
-  return { page, context };
+  return { page, context, trackRequests:()=>trackRequests };
 }
 
 async function optIn(page) {
@@ -108,25 +122,30 @@ test('opt-in produces real signal, mute suppresses cues, and visibility suspends
   } finally { await context.close(); }
 });
 
-test('new racing score plays authored, non-looping instrument samples rather than the rejected oscillator arrangement', async () => {
-  const { page, context } = await harness();
+test('one continuous audible music loop survives racing, decision, finish and mute without restarting', async () => {
+  const { page, context, trackRequests } = await harness();
   try {
-    await page.evaluate(() => window.audio.setPhase('race'));
+    assert.equal(trackRequests(),0,'no music download before opt-in');
     await optIn(page);
-    await page.waitForTimeout(3800);
-    const samples = await page.evaluate(() => window.probe.noise.filter(s => !s.loop));
-    assert.ok(samples.length >= 35, 'full-speed breakbeat, bass and hook use locally rendered instrument samples');
-    assert.ok(samples.every(s => s.sampleRate === 24000), 'music cache stays bounded even on higher-rate audio devices');
-    const voices = await page.evaluate(() => window.probe.oscillators);
-    assert.equal(voices.filter(o => o.events[0]?.[0] === 145).length, 0, 'old Breakwater kick arrangement is gone');
-    const levels = [];
-    for (let i=0;i<8;i++) { levels.push(await page.evaluate(() => window.level())); await page.waitForTimeout(95); }
-    assert.ok(Math.max(...levels) > .015, 'native racing output has energy');
-    assert.ok(Math.max(...levels) < .7, 'music leaves engine and SFX headroom');
+    await page.waitForFunction(()=>window.probe.tracks.length===1&&window.level(true)>.015,null,{timeout:3500});
+    assert.equal(await page.evaluate(()=>window.probe.tracks[0].node.loop),true);
+    for (const phase of ['race','grid','race','grid','finish']) {
+      const lowest=await page.evaluate(async phase=>{
+        window.audio.setPhase(phase);if(phase==='race')window.audio.cue('lock');
+        const samples=[];
+        for(let i=0;i<8;i++){await new Promise(r=>setTimeout(r,85));samples.push(window.level(true));}
+        return Math.min(...samples);
+      },phase);
+      assert.ok(lowest>.002,`${phase}: recorded music, not just ambient or sound effects, is present`);
+    }
+    await page.click('#sound');await page.waitForFunction(()=>window.level()<.00001);
+    await optIn(page);await page.waitForFunction(()=>window.level()>.004);
+    assert.equal(await page.evaluate(()=>window.probe.tracks.length),1,'same source and playhead throughout');
+    assert.equal(trackRequests(),1);
   } finally { await context.close(); }
 });
 
-test('re-enabling sound during a decision restores the restrained but audible grid bed', async () => {
+test('re-enabling sound during a decision restores audible background music', async () => {
   const { page, context } = await harness();
   try {
     await optIn(page);
@@ -142,7 +161,7 @@ test('re-enabling sound during a decision restores the restrained but audible gr
   } finally { await context.close(); }
 });
 
-test('phase changes strip drums from decisions and motion updates do not allocate audio sources', async () => {
+test('motion updates do not allocate audio sources or drive automation on every frame', async () => {
   const { page, context } = await harness();
   try {
     await page.evaluate(() => window.audio.setPhase('race'));
@@ -155,21 +174,21 @@ test('phase changes strip drums from decisions and motion updates do not allocat
     });
     assert.equal(updates.allocations, 0, 'frame updates change controls, not voice allocation');
     assert.equal(updates.targets, 0, 'motion automation is batched on the audio scheduler, not every frame');
-    await page.evaluate(() => window.audio.setPhase('grid'));
-    await page.waitForTimeout(200);
-    async function checkQuietPhase(phase) {
-      const start = await page.evaluate(phase => {
-        window.audio.setPhase(phase);
-        return window.probe.noise.length;
-      }, phase);
-      await page.waitForFunction(start => window.probe.noise.length >= start + 3, start);
-      const samples = await page.evaluate(start => window.probe.noise.slice(start), start);
-      assert.ok(samples.every(s => !s.loop && Math.abs(s.duration - 2.4) < .001), `${phase} plays sustained pads, not drums`);
-      await page.waitForFunction(() => window.level() > .003);
-    }
-    await checkQuietPhase('grid');
-    await checkQuietPhase('finish');
   } finally { await context.close(); }
+});
+
+test('a failed soundtrack request leaves effects working and retries at the next Sound opt-in',async()=>{
+  const {page,context,trackRequests}=await harness({failFirst:true});
+  try{
+    const failed=page.waitForResponse(r=>r.url().endsWith('medium-alert-loop.mp3')&&r.status()===503);
+    await optIn(page);
+    await failed;
+    assert.ok((await signature(page,'pit')).tones.length>0);
+    assert.equal(await page.evaluate(()=>window.probe.tracks.length),0);
+    await page.click('#sound');await optIn(page);
+    await page.waitForFunction(()=>window.probe.tracks.length===1&&window.level(true)>.015,null,{timeout:3500});
+    assert.equal(trackRequests(),2);
+  }finally{await context.close();}
 });
 
 test('original decision cues have distinct, bounded voices, retaining one square pit tool', async () => {

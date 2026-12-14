@@ -1,9 +1,9 @@
-// Original Redline Relay score, with a separate public engine/SFX mix.
-// Everything is synthesized locally, only after an explicit Sound gesture.
-import { createScorePlayer, SIXTEENTH } from './audio-score.js';
+// The soundtrack has its own continuous playhead. Race phases only drive effects.
+const TRACK=new URL('./assets/medium-alert-loop.mp3',import.meta.url);
+const MUSIC_LEVEL=.43;
 export function raceAudio(button) {
-  let ctx, master, music, effects, bed, engineGain, motorFilter, roadGain, crowdGain, musicFilter, idleGain;
-  let timer, enabled=false, disposed=false, noise, score, phase='grid', beat=0, next=0;
+  let ctx, master, music, effects, bed, engineGain, motorFilter, roadGain, crowdGain;
+  let timer, enabled=false, disposed=false, noise, track, loadingTrack, phase='grid';
   let publicMotion=0, motionAt=-Infinity, crowdLevel=.3;
   const active=new Set(), persistent=[], motors=[], lastCue=new Map();
   const hz=n=>440*2**((n-69)/12);
@@ -38,16 +38,23 @@ export function raceAudio(button) {
   function duck(amount=.3){
     const now=ctx.currentTime;
     music.gain.cancelScheduledValues(now);music.gain.setTargetAtTime(amount,now,.025);
-    music.gain.setTargetAtTime(phase==='race'?.43:.48,now+.3,.24);
+    music.gain.setTargetAtTime(MUSIC_LEVEL,now+.3,.24);
   }
   function tick(){
-    if(!live())return;
-    motionMix();
-    if(next<ctx.currentTime)next=ctx.currentTime+.035;
-    while(next<ctx.currentTime+.13){
-      score.step(beat,phase,next);
-      next+=SIXTEENTH;beat++;
-    }
+    if(live())motionMix();
+  }
+  function startMusic(){
+    if(track||loadingTrack)return;
+    const request=loadingTrack=new AbortController();
+    fetch(TRACK,{signal:request.signal}).then(response=>{
+      if(!response.ok||response.status===204)throw new Error('Soundtrack unavailable');
+      return response.arrayBuffer();
+    }).then(bytes=>request.signal.aborted?null:ctx.decodeAudioData(bytes)).then(buffer=>{
+      if(!buffer||disposed||request.signal.aborted)return;
+      const source=ctx.createBufferSource();source.buffer=buffer;source.loop=true;
+      source.connect(music);source.start();track=source;
+    }).catch(()=>{/* Game effects still work; a new Sound opt-in can retry. */})
+      .finally(()=>{if(loadingTrack===request)loadingTrack=null;});
   }
   function sync(){
     if(!ctx||disposed)return;
@@ -56,15 +63,12 @@ export function raceAudio(button) {
     }
     const on=live(),now=ctx.currentTime;
     master.gain.cancelScheduledValues(now);master.gain.setTargetAtTime(on?.7:0,now,on?.025:.009);
-    music.gain.setTargetAtTime(phase==='race'?.43:.48,now,.2);
-    idleGain.gain.setTargetAtTime(phase==='grid'?.03:phase==='finish'?.02:0,now,.16);
-    musicFilter.frequency.setTargetAtTime(phase==='race'?10500:phase==='exhibition'?7800:2200,now,.25);
     bed.gain.setTargetAtTime(phase==='race'?.026:.02,now,.35);motionMix();
-    if(on&&!timer){next=now+.04;tick();timer=setInterval(tick,42);}
+    if(on&&!timer)timer=setInterval(tick,42);
     if(!on){
       if(timer){clearInterval(timer);timer=undefined;}
       for(const source of active){try{source.stop();}catch{/* already ended */}}
-      if(document.hidden&&ctx.state==='running')void ctx.suspend().catch(()=>{});
+      if(document.hidden&&ctx.state==='running')void ctx.suspend().then(()=>{if(!document.hidden)sync();}).catch(()=>{});
     }
   }
   function init(){
@@ -73,15 +77,7 @@ export function raceAudio(button) {
     ctx=new Audio();
     const gain=(value,target)=>{const g=ctx.createGain();g.gain.value=value;g.connect(target);return g;};
     const limiter=ctx.createDynamicsCompressor();limiter.threshold.value=-12;limiter.knee.value=12;limiter.ratio.value=5;limiter.attack.value=.004;limiter.release.value=.18;limiter.connect(ctx.destination);
-    master=gain(0,limiter);musicFilter=ctx.createBiquadFilter();musicFilter.type='lowpass';musicFilter.frequency.value=1550;musicFilter.Q.value=.55;musicFilter.connect(master);
-    music=gain(.48,musicFilter);effects=gain(.74,master);bed=gain(0,master);crowdGain=gain(0,master);
-    score=createScorePlayer(ctx,music,own);
-    // A soft F#/C# pedal keeps decision audio present between authored pad chords.
-    idleGain=gain(0,music);
-    for(const note of [54,61]){
-      const tone=ctx.createOscillator(),level=gain(.5,idleGain);
-      tone.type='sine';tone.frequency.value=hz(note);tone.connect(level);tone.start();persistent.push(tone);
-    }
+    master=gain(0,limiter);music=gain(MUSIC_LEVEL,master);effects=gain(.74,master);bed=gain(0,master);crowdGain=gain(0,master);
     noise=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);const data=noise.getChannelData(0);let seed=12633;
     for(let i=0;i<data.length;i++){seed=(Math.imul(seed,1664525)+1013904223)|0;data[i]=seed/2147483648;}
     function loopNoise(bus,type,frequency){
@@ -163,7 +159,8 @@ export function raceAudio(button) {
     try{
       if(!ctx&&!init()){label('unavailable');button.setAttribute('aria-label','Sound unavailable in this browser');button.disabled=true;return;}
       enabled=!enabled;button.setAttribute('aria-pressed',String(enabled));label(enabled?'on':'off');
-      if(enabled)await ctx.resume();sync();if(enabled)cue('select');
+      if(enabled){const resumed=ctx.resume();startMusic();await resumed;}
+      sync();if(enabled)cue('select');
     }catch{enabled=false;button.setAttribute('aria-pressed','false');label('off');sync();}
   };
   document.addEventListener('visibilitychange',sync);
@@ -188,7 +185,7 @@ export function raceAudio(button) {
       enabled=false;sync();disposed=true;clearInterval(timer);document.removeEventListener('visibilitychange',sync);button.onclick=null;
       button.setAttribute('aria-pressed','false');label('off');
       for(const source of persistent){try{source.stop();}catch{/* already stopped */}}
-      score?.dispose();
+      loadingTrack?.abort();track?.stop();track?.disconnect();track=null;
       if(ctx)void ctx.close();
     },
   };

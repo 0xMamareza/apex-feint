@@ -1,7 +1,14 @@
 APEX FEINT — Third-party notices
 
-Notices for runtime packages and distributed upstream WebAssembly modules.
+Notices for distributed music, runtime packages and upstream WebAssembly modules.
 The original game code and artwork are not licensed by these notices.
+
+========================================================================
+Music: “Medium Alert” by Sudocolon — CC0 1.0 Universal
+Source: https://opengameart.org/content/medium-alert
+License: https://creativecommons.org/publicdomain/zero/1.0/
+Game copy: resampled and transcoded to MP3; playback level reduced.
+No external music service is used.
 
 ========================================================================
 @adraffy/ens-normalize@1.11.1 (MIT) — LICENSE

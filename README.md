@@ -45,7 +45,7 @@ The reviewed contract is deployed on [Ethereum Sepolia](https://sepolia.ethersca
 
 Plans and exact reserves are not published. Players can use **Unlock my telemetry** between windows to see their own tyres and energy with a wallet signature and no gas fee. Public classifications, wallet addresses, lock status, and timing can still provide clues. No hypothetical result is shown while verification is pending.
 
-Select **Sound** to enable the original soundtrack, with different arrangements for the exhibition, grid, race and finish, plus engines, crowd and pit-wall cues. No audio plays before opt-in. The dry dockside circuit has open garages and a pit wall at Harbour Straight, freight sheds and a retained dock wall at Breakwater, and a grounded beacon at Lighthouse Bend. Wheel rotation, steering, roll and brake response are driven by illustrative car motion; scenery, cameras and audio never affect settlement. See [the renderer notes](src/scene/README.md).
+Open **Sound** to toggle **Music** and **Game sounds** independently. Music is a continuous loop, including while you choose a call. Game sounds include engines, crowd and pit-wall cues. Both start off. The dry dockside circuit has open garages and a pit wall at Harbour Straight, freight sheds and a retained dock wall at Breakwater, and a grounded beacon at Lighthouse Bend. Wheel rotation, steering, roll and brake response are driven by illustrative car motion; scenery, cameras and audio never affect settlement. See [the renderer notes](src/scene/README.md).
 
 ## Release gates
 

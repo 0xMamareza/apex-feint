@@ -1,6 +1,6 @@
 import {test,expect} from '@playwright/test';
 
-for(const touch of [false,true])test(`soundtrack keeps playing across real Practice calls (${touch?'touch':'desktop'})`,async({browser,baseURL})=>{
+for(const touch of [false,true])test(`soundtrack keeps playing across real Practice calls (${touch?'touch':'desktop'})`,async({browser,baseURL},testInfo)=>{
   const context=await browser.newContext(touch?{viewport:{width:390,height:844},hasTouch:true,isMobile:true,reducedMotion:'no-preference'}:{viewport:{width:1366,height:850},reducedMotion:'no-preference'});
   try{
     const page=await context.newPage(), requests=[],statuses=[],errors=[];
@@ -44,9 +44,18 @@ for(const touch of [false,true])test(`soundtrack keeps playing across real Pract
     await expect(page.locator('#track-canvas')).toHaveAttribute('data-asset-status','ready',{timeout:20000});
     await page.getByRole('button',{name:'Play Practice'})[gesture]();
     const sound=page.getByRole('button',{name:'Sound',exact:true});
-    await expect(sound).toHaveAttribute('aria-pressed','false');
-    expect(requests).toEqual([]);
     await sound[gesture]();
+    const dialog=page.getByRole('dialog',{name:'Sound settings'});
+    const music=dialog.getByRole('button',{name:'Music',exact:true});
+    const effects=dialog.getByRole('button',{name:'Game sounds',exact:true});
+    await expect(music).toHaveAttribute('aria-pressed','false');
+    await expect(effects).toHaveAttribute('aria-pressed','false');
+    expect(requests).toEqual([]);
+    await music[gesture]();
+    await expect(music).toHaveAttribute('aria-pressed','true');
+    await expect(effects).toHaveAttribute('aria-pressed','false');
+    await page.screenshot({path:testInfo.outputPath('sound-settings.png')});
+    await dialog.getByRole('button',{name:'Close sound settings'})[gesture]();
     await page.waitForFunction(()=>window.soundtrackProbe.amp()>.015,null,{timeout:6000}).catch(async cause=>{
       throw new Error(JSON.stringify({requests,statuses,errors,...await page.evaluate(()=>{const p=window.soundtrackProbe;return {sources:p.sources,state:p.state(),time:p.time(),amp:p.amp(),bytes:p.bytes,duration:p.duration,decodeError:p.decodeError};})}),{cause});
     });

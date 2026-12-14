@@ -24,7 +24,7 @@ async function harness({failFirst=false}={}) {
       if(failFirst&&trackRequests===1)return route.fulfill({status:503,body:'Unavailable'});
       return route.fulfill({contentType:'audio/mpeg',body:await readFile(new URL('../src/assets/medium-alert-loop.mp3',import.meta.url))});
     }
-    return route.fulfill({ contentType: 'text/html', body: '<button id="sound" aria-label="Sound"><b>off</b></button><script type="module">import {raceAudio} from "/audio.js"; window.audio=raceAudio(document.querySelector("button")); window.ready=true;</script>' });
+    return route.fulfill({ contentType: 'text/html', body: '<button id="music">Music <b>off</b></button><button id="effects">Game sounds <b>off</b></button><script type="module">import {raceAudio} from "/audio.js"; window.audio=raceAudio(document.querySelector("#music"),document.querySelector("#effects")); window.ready=true;</script>' });
   });
   await page.addInitScript(() => {
     window.probe = { contexts: [], oscillators: [], noise: [], tracks: [], targets: 0, meter: null };
@@ -49,7 +49,7 @@ async function harness({failFirst=false}={}) {
         s.start = (...args) => {
           const at=args[0];
           if(s.buffer.duration>30){
-            const meter=this.createAnalyser();connect(meter);window.probe.tracks.push({meter,node:s});
+            const meter=this.createAnalyser(),mixed=this.createAnalyser();connect(meter);filter.connect(mixed);window.probe.tracks.push({meter,mixed,node:s});
           }else{
             Object.assign(record,{at,loop:s.loop,duration:s.buffer.duration,filter:filter.type,frequency:filter.frequency?.value});window.probe.noise.push(record);
           }
@@ -64,7 +64,7 @@ async function harness({failFirst=false}={}) {
       }
     };
     window.level = (musicOnly=false) => {
-      const a = musicOnly?window.probe.tracks[0]?.meter:window.probe.meter; if (!a) return 0;
+      const a = musicOnly==='mixed'?window.probe.tracks[0]?.mixed:musicOnly?window.probe.tracks[0]?.meter:window.probe.meter; if (!a) return 0;
       const values = new Float32Array(a.fftSize); a.getFloatTimeDomainData(values);
       return Math.sqrt(values.reduce((sum, n) => sum + n * n, 0) / values.length);
     };
@@ -75,9 +75,10 @@ async function harness({failFirst=false}={}) {
 }
 
 async function optIn(page) {
-  await page.click('#sound');
-  await page.waitForFunction(() => document.querySelector('button').getAttribute('aria-pressed') === 'true');
+  await page.click('#music');await page.click('#effects');
+  await page.waitForFunction(() => [...document.querySelectorAll('button')].every(b=>b.getAttribute('aria-pressed')==='true'));
 }
+async function muteBoth(page){await page.click('#music');await page.click('#effects');}
 
 async function signature(page, name) {
   return page.evaluate(name => {
@@ -87,6 +88,35 @@ async function signature(page, name) {
   }, name);
 }
 
+test('music and game sounds produce audio independently, starting with game sounds only',async()=>{
+  const {page,context,trackRequests}=await harness();
+  try{
+    await page.evaluate(()=>window.audio.setPhase('exhibition'));
+    assert.equal(await page.getAttribute('#music','aria-pressed'),'false');
+    await page.click('#effects');
+    assert.equal(await page.getAttribute('#effects','aria-pressed'),'true');
+    await page.waitForFunction(()=>window.level()>.002,null,{timeout:2500});
+    assert.equal(trackRequests(),0,'game sounds must not fetch music');
+    assert.ok((await signature(page,'pit')).tones.length>0);
+    await page.click('#music');
+    await page.waitForFunction(()=>window.level('mixed')>.008,null,{timeout:3500});
+    await page.click('#music');
+    await page.waitForFunction(()=>window.level('mixed')<.00001&&window.level()>.002,null,{timeout:2500});
+    assert.equal(await page.getAttribute('#effects','aria-pressed'),'true');
+    await page.click('#music');
+    await page.click('#effects');
+    await page.waitForFunction(()=>window.level()>.006,null,{timeout:2500});
+    assert.deepEqual((await signature(page,'win')).tones,[],'no cues while game sounds are off');
+    await page.click('#music');
+    await page.waitForFunction(()=>window.level()<.00001,null,{timeout:2500});
+    await page.click('#music');
+    await page.waitForFunction(()=>window.level()>.006,null,{timeout:2500});
+    assert.equal(await page.evaluate(()=>window.probe.tracks.length),1,'unmuting does not restart the music');
+    assert.equal(trackRequests(),1);
+    assert.equal(await page.getAttribute('#effects','aria-pressed'),'false');
+  }finally{await context.close();}
+});
+
 test('opt-in produces real signal, mute suppresses cues, and visibility suspends the audio context', async () => {
   const { page, context } = await harness();
   try {
@@ -95,7 +125,7 @@ test('opt-in produces real signal, mute suppresses cues, and visibility suspends
     await optIn(page);
     await page.waitForFunction(() => window.level() > .003);
     console.log('exhibition opt-in RMS:', await page.evaluate(() => window.level()));
-    await page.click('#sound');
+    await muteBoth(page);
     await page.waitForTimeout(300);
     assert.ok(await page.evaluate(() => window.level()) < .00001, 'muted output settles to silence');
     const mutedStarts = await page.evaluate(() => window.probe.oscillators.length + window.probe.noise.length);
@@ -118,7 +148,8 @@ test('opt-in produces real signal, mute suppresses cues, and visibility suspends
     await page.waitForFunction(() => window.level() > .001);
     await page.evaluate(() => window.audio.dispose());
     await page.waitForFunction(() => window.probe.contexts[0].state === 'closed');
-    assert.equal(await page.getAttribute('#sound', 'aria-pressed'), 'false');
+    assert.equal(await page.getAttribute('#music', 'aria-pressed'), 'false');
+    assert.equal(await page.getAttribute('#effects', 'aria-pressed'), 'false');
   } finally { await context.close(); }
 });
 
@@ -138,7 +169,7 @@ test('one continuous audible music loop survives racing, decision, finish and mu
       },phase);
       assert.ok(lowest>.002,`${phase}: recorded music, not just ambient or sound effects, is present`);
     }
-    await page.click('#sound');await page.waitForFunction(()=>window.level()<.00001);
+    await muteBoth(page);await page.waitForFunction(()=>window.level()<.00001);
     await optIn(page);await page.waitForFunction(()=>window.level()>.004);
     assert.equal(await page.evaluate(()=>window.probe.tracks.length),1,'same source and playhead throughout');
     assert.equal(trackRequests(),1);
@@ -150,7 +181,7 @@ test('re-enabling sound during a decision restores audible background music', as
   try {
     await optIn(page);
     await page.waitForTimeout(1500);
-    await page.click('#sound');
+    await muteBoth(page);
     await page.evaluate(() => window.audio.cue('pit'));
     await optIn(page);
     await page.waitForTimeout(550);
@@ -185,7 +216,7 @@ test('a failed soundtrack request leaves effects working and retries at the next
     await failed;
     assert.ok((await signature(page,'pit')).tones.length>0);
     assert.equal(await page.evaluate(()=>window.probe.tracks.length),0);
-    await page.click('#sound');await optIn(page);
+    await page.click('#music');await page.click('#music');
     await page.waitForFunction(()=>window.probe.tracks.length===1&&window.level(true)>.015,null,{timeout:3500});
     assert.equal(trackRequests(),2);
   }finally{await context.close();}

@@ -12,9 +12,9 @@ const out = path.join(tmpdir(),'apex-harbour-regression');
 const files = ['src/scene/scene.js','src/scene/environment.js','src/scene/harbour.js','src/scene/vehicle.js','src/scene/motion.js','src/audio.js','public/assets/af-01.glb'];
 const hashes = async () => Object.fromEntries(await Promise.all(files.map(async file => [file,createHash('sha256').update(await readFile(path.join(root,file))).digest('hex')])));
 const before = await hashes();
-const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Harbour regression</title><link rel="icon" href="data:,"><style>body{margin:0}canvas{width:100vw;height:100vh;display:block}nav{position:fixed;bottom:0;left:0}</style><canvas></canvas><nav><button id="sound">Sound <b>off</b></button><button id="grid">Grid</button><button id="play">Play public example</button><button id="stop">Stop</button><button id="pit">Pit cue</button><button id="finish">Finish cue</button><button id="dispose">Dispose</button>${['control','chase','trackside','map','auto'].map(name=>'<button data-camera="'+name+'">'+name+'</button>').join('')}</nav><script type="module">
+const html = `<!doctype html><html lang="en"><meta charset="utf-8"><title>Harbour regression</title><link rel="icon" href="data:,"><style>body{margin:0}canvas{width:100vw;height:100vh;display:block}nav{position:fixed;bottom:0;left:0}</style><canvas></canvas><nav><button id="music">Music <b>off</b></button><button id="sound">Game sounds <b>off</b></button><button id="grid">Grid</button><button id="play">Play public example</button><button id="stop">Stop</button><button id="pit">Pit cue</button><button id="finish">Finish cue</button><button id="dispose">Dispose</button>${['control','chase','trackside','map','auto'].map(name=>'<button data-camera="'+name+'">'+name+'</button>').join('')}</nav><script type="module">
 import {createRaceScene} from '/src/scene/scene.js';import {raceAudio} from '/src/audio.js';
-window.view=createRaceScene(document.querySelector('canvas'),{reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches});window.audio=raceAudio(document.querySelector('#sound'));audio.setPhase('exhibition');
+window.view=createRaceScene(document.querySelector('canvas'),{reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches});window.audio=raceAudio(document.querySelector('#music'),document.querySelector('#sound'));audio.setPhase('exhibition');
 let frame={progress:[0,-.013],lane:[-2.15,2.15],speed:[0,0]},playing=false,last;
 function paint(){view.setFrame(frame);audio.setMotion(frame);}
 document.querySelector('#grid').onclick=()=>{playing=false;view.setMode('race');frame={progress:[0,-.013],lane:[-2.15,2.15],speed:[0,0]};paint();audio.setPhase('grid');};
@@ -63,16 +63,13 @@ try {
   await page.getByRole('button',{name:'Stop',exact:true}).click();await page.waitForTimeout(500);
   const stopped=await page.evaluate(()=>view.getDiagnostics());await page.waitForTimeout(300);
   assert.deepEqual((await page.evaluate(()=>view.getDiagnostics())).cars.map(c=>c.wheels[0].spin),stopped.cars.map(c=>c.wheels[0].spin));checks.push('mechanical motion stops without frames');
-  await page.getByRole('button',{name:'Sound off',exact:true}).click();
+  await page.getByRole('button',{name:'Game sounds off',exact:true}).click();
   await page.waitForFunction(()=>{const a=audioProof.analyser;if(!a)return false;const b=new Float32Array(a.fftSize);a.getFloatTimeDomainData(b);return b.some(n=>Math.abs(n)>.00001);},null,{timeout:5000});
   const rms=await page.evaluate(()=>{const a=audioProof.analyser,b=new Float32Array(a.fftSize);a.getFloatTimeDomainData(b);return Math.sqrt(b.reduce((s,n)=>s+n*n,0)/b.length);});assert.ok(rms>0.00001);checks.push('native WebAudio opt-in produces signal');
-  assert.equal(await page.evaluate(()=>audioProof.starts.some(s=>s.frequency===108)),false,'grid music has no race kick');
-  await page.getByRole('button',{name:'Play public example',exact:true}).click();await page.waitForTimeout(650);
-  assert.ok(await page.evaluate(()=>audioProof.starts.some(s=>s.frequency===108)),'race adds a distinct percussion layer');
-  await page.getByRole('button',{name:'Stop',exact:true}).click();checks.push('grid/race soundtrack changes its arrangement');
+  assert.equal(await page.locator('#music').getAttribute('aria-pressed'),'false');
   await page.getByRole('button',{name:'Pit cue',exact:true}).click();assert.ok(await page.evaluate(()=>audioProof.starts.some(s=>s.type==='square')));checks.push('original pit square cue preserved');
   await page.getByRole('button',{name:'Finish cue',exact:true}).click();await page.waitForTimeout(200);
-  await page.getByRole('button',{name:'Sound on',exact:true}).click();await page.waitForTimeout(500);
+  await page.getByRole('button',{name:'Game sounds on',exact:true}).click();await page.waitForTimeout(500);
   const muted=await page.evaluate(()=>audioProof.starts.length);await page.getByRole('button',{name:'Pit cue',exact:true}).click();await page.waitForTimeout(100);
   assert.equal(await page.evaluate(()=>audioProof.starts.length),muted);
   const muteRms=await page.evaluate(()=>{const a=audioProof.analyser,b=new Float32Array(a.fftSize);a.getFloatTimeDomainData(b);return Math.sqrt(b.reduce((s,n)=>s+n*n,0)/b.length);});assert.ok(muteRms<.000001);checks.push('mute suppresses signal and new cues');
@@ -90,7 +87,7 @@ try {
   const adaptive=await slow.evaluate(()=>view.getDiagnostics());assert.equal(adaptive.quality,'adaptive-low');
   checks.push('adaptive-low branch under synthetic slow-frame timestamps');
   await slow.getByRole('button',{name:'Dispose',exact:true}).click();
-  const unavailable=await browser.newPage();await unavailable.addInitScript(()=>{window.AudioContext=undefined;window.webkitAudioContext=undefined;});await unavailable.goto(url);await unavailable.getByRole('button',{name:'Sound off',exact:true}).click();assert.equal(await unavailable.getByRole('button',{name:'Sound unavailable in this browser',exact:true}).isDisabled(),true);checks.push('audio-unavailable fallback');
+  const unavailable=await browser.newPage();await unavailable.addInitScript(()=>{window.AudioContext=undefined;window.webkitAudioContext=undefined;});await unavailable.goto(url);await unavailable.getByRole('button',{name:'Game sounds off',exact:true}).click();assert.equal(await unavailable.locator('#sound').isDisabled(),true);assert.equal(await unavailable.locator('#music').isDisabled(),true);checks.push('audio-unavailable fallback');
   const after=await hashes();assert.deepEqual(after,before,'candidate remained stable during regression');assert.deepEqual(errors,[]);assert.deepEqual(failures,[]);
   const result={url,checks,hashes:after,stats,audio:{rms,muteRms},errors,warnings,failures,limitations:['renderer-only harness; not full application integration','no screenshots: parent owns final visual proof','native scheduled signal, not listening or LUFS approval','no physical-device performance claim']};await writeFile(out+'/result.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2));
 } finally {if(browser)await browser.close();await server.close();}

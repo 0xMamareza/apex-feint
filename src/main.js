@@ -13,7 +13,9 @@ const calls = buttons('[data-call]'), cameras = buttons('[data-camera]'), slots=
 const team = ['VEGA','SABLE'], car = ['07','21'], orderNames = ['Conserve','Push','Pit','Attack','Cover'];
 const bandText = ['EVEN','CLOSE','CLEAR','WIDE'];
 const stay = result => result?checkpointFrame(result.sector,signedBand(result)):checkpointFrame();
-const audio = raceAudio($('sound'));
+const soundSettings=$('sound-settings');
+const audio = raceAudio($('sound-music'),$('sound-effects'));
+$('sound').onclick=()=>soundSettings.showModal();
 audio.setPhase('exhibition');
 let scene, mapPoint, currentFrame=stay(), match, order, raf, generation=0, practiceProfile=0, camera='control';
 let lobbySession, lobbyGeneration=0, directedShot='control';
@@ -341,7 +343,7 @@ for(const b of calls)b.onclick=()=>choose(Number(b.dataset.call));
 for(const b of slots)b.onclick=()=>match?.focusSlot?.(Number(b.dataset.slot));
 for(const b of cameras)b.onclick=()=>changeCamera(b.dataset.camera);
 window.addEventListener('keydown',e=>{
-  if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||!match||$('modal').open||$('controls').hidden||e.target.matches?.('input,textarea,[contenteditable=true]'))return;
+  if(e.repeat||e.ctrlKey||e.altKey||e.metaKey||!match||$('modal').open||soundSettings.open||$('controls').hidden||e.target.matches?.('input,textarea,[contenteditable=true]'))return;
   const value=({1:ACTION.push,2:ACTION.conserve,3:ACTION.pit,4:ACTION.attack,5:ACTION.cover})[e.key]; if(value!==undefined){choose(value);e.preventDefault();}
 });
 $('solo').onclick=()=>openPaddock('solo');

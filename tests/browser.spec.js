@@ -213,7 +213,7 @@ test('repeating Push loses and an unpowered call restores energy', async ({page}
   await expect(page.getByRole('heading',{name:'Race lost'})).toBeVisible();
 });
 
-test('music starts on opt-in, pit cue plays, and mute stops output', async ({page})=>{
+test('game sounds can play and mute without opting into music', async ({page})=>{
   await page.addInitScript(()=>{
     window.audioProbe={starts:0,pit:0,meter:null};
     const AC=window.AudioContext, oscillator=OscillatorNode.prototype, start=oscillator.start;
@@ -232,19 +232,28 @@ test('music starts on opt-in, pit cue plays, and mute stops output', async ({pag
   await page.goto('/');
   expect(await page.evaluate(()=>window.audioProbe.starts)).toBe(0);
   const sound=page.getByRole('button',{name:'Sound',exact:true});
-  await sound.click(); await expect(sound).toHaveAttribute('aria-pressed','true');
+  await sound.focus();await page.keyboard.press('Enter');
+  const dialog=page.getByRole('dialog',{name:'Sound settings'});
+  const music=dialog.getByRole('button',{name:'Music',exact:true}), game=dialog.getByRole('button',{name:'Game sounds',exact:true});
+  await expect(music).toBeFocused();
+  await page.keyboard.press('Tab');await expect(game).toBeFocused();
+  await page.keyboard.press('Space');await expect(game).toHaveAttribute('aria-pressed','true');
+  await expect(music).toHaveAttribute('aria-pressed','false');
+  await page.keyboard.press('Escape');await expect(dialog).toBeHidden();await expect(sound).toBeFocused();
   await expect.poll(()=>page.evaluate(()=>window.audioLevel())).toBeGreaterThan(.003);
-  await expect.poll(()=>page.evaluate(()=>window.audioProbe.starts)).toBeGreaterThan(10);
   await page.getByRole('button',{name:'Play practice'}).click();
   await call(page,'Pit');
   await expect.poll(()=>page.evaluate(()=>window.audioProbe.pit)).toBe(1);
-  await sound.click(); await expect(sound).toHaveAttribute('aria-pressed','false');
+  await sound.click();await game.click();await expect(game).toHaveAttribute('aria-pressed','false');
+  await page.keyboard.press('1');await page.keyboard.press('Escape');
+  await expect(page.getByRole('button',{name:'Lock call'})).toBeDisabled();
   await expect.poll(()=>page.evaluate(()=>window.audioLevel())).toBeLessThan(.0001);
   const count=await page.evaluate(()=>window.audioProbe.starts);
   await call(page,'Pit');
   expect(await page.evaluate(()=>window.audioProbe.starts)).toBe(count);
-  await sound.click();
-  await expect.poll(()=>page.evaluate(()=>window.audioLevel())).toBeGreaterThan(.003);
+  await sound.click();await game.click();await expect(game).toHaveAttribute('aria-pressed','true');await page.keyboard.press('Escape');
+  await call(page,'Pit');
+  await expect.poll(()=>page.evaluate(()=>window.audioProbe.pit)).toBe(2);
 });
 
 test('a covered attack is explained, and pressure controls fit a narrow touch display',async({browser},testInfo)=>{

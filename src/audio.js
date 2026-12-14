@@ -1,13 +1,15 @@
 // The soundtrack has its own continuous playhead. Race phases only drive effects.
 const TRACK=new URL('./assets/medium-alert-loop.mp3',import.meta.url);
 const MUSIC_LEVEL=.43;
-export function raceAudio(button) {
-  let ctx, master, music, effects, bed, engineGain, motorFilter, roadGain, crowdGain;
-  let timer, enabled=false, disposed=false, noise, track, loadingTrack, phase='grid';
+export function raceAudio(musicButton,effectsButton) {
+  let ctx, master, music, game, effects, bed, engineGain, motorFilter, roadGain, crowdGain;
+  let timer, disposed=false, noise, track, loadingTrack, phase='grid';
+  const enabled={music:false,effects:false},buttons={music:musicButton,effects:effectsButton};
   let publicMotion=0, motionAt=-Infinity, crowdLevel=.3;
   const active=new Set(), persistent=[], motors=[], lastCue=new Map();
   const hz=n=>440*2**((n-69)/12);
-  const live=()=>enabled&&ctx?.state==='running'&&!document.hidden&&!disposed;
+  const live=()=>ctx?.state==='running'&&!document.hidden&&!disposed;
+  const effectsLive=()=>enabled.effects&&live();
   function own(source,nodes){
     active.add(source);
     source.onended=()=>{active.delete(source);source.disconnect();nodes.forEach(n=>n.disconnect());};
@@ -36,12 +38,13 @@ export function raceAudio(button) {
     crowdGain.gain.setTargetAtTime((race?.021:.014)*crowdLevel,now,.4);
   }
   function duck(amount=.3){
+    if(!enabled.music)return;
     const now=ctx.currentTime;
     music.gain.cancelScheduledValues(now);music.gain.setTargetAtTime(amount,now,.025);
     music.gain.setTargetAtTime(MUSIC_LEVEL,now+.3,.24);
   }
   function tick(){
-    if(live())motionMix();
+    if(effectsLive())motionMix();
   }
   function startMusic(){
     if(track||loadingTrack)return;
@@ -53,23 +56,27 @@ export function raceAudio(button) {
       if(!buffer||disposed||request.signal.aborted)return;
       const source=ctx.createBufferSource();source.buffer=buffer;source.loop=true;
       source.connect(music);source.start();track=source;
-    }).catch(()=>{/* Game effects still work; a new Sound opt-in can retry. */})
+    }).catch(()=>{/* Game effects still work; turning Music back on can retry. */})
       .finally(()=>{if(loadingTrack===request)loadingTrack=null;});
   }
   function sync(){
     if(!ctx||disposed)return;
-    if(enabled&&!document.hidden&&ctx.state==='suspended'){
-      void ctx.resume().then(()=>{if(!disposed)sync();}).catch(()=>{});return;
-    }
-    const on=live(),now=ctx.currentTime;
+    const on=live()&&(enabled.music||enabled.effects),now=ctx.currentTime;
     master.gain.cancelScheduledValues(now);master.gain.setTargetAtTime(on?.7:0,now,on?.025:.009);
-    bed.gain.setTargetAtTime(phase==='race'?.026:.02,now,.35);motionMix();
-    if(on&&!timer)timer=setInterval(tick,42);
-    if(!on){
+    game.gain.cancelScheduledValues(now);game.gain.setTargetAtTime(enabled.effects?1:0,now,.015);
+    if(effectsLive()){
+      bed.gain.setTargetAtTime(phase==='race'?.026:.02,now,.35);motionMix();
+      if(!timer)timer=setInterval(tick,42);
+    }else{
       if(timer){clearInterval(timer);timer=undefined;}
       for(const source of active){try{source.stop();}catch{/* already ended */}}
-      if(document.hidden&&ctx.state==='running')void ctx.suspend().then(()=>{if(!document.hidden)sync();}).catch(()=>{});
     }
+  }
+  function visibility(){
+    if(!ctx||disposed)return;
+    sync();
+    if(document.hidden&&ctx.state==='running')void ctx.suspend().then(()=>{if(!document.hidden)visibility();}).catch(()=>{});
+    if(!document.hidden&&(enabled.music||enabled.effects)&&ctx.state==='suspended')void ctx.resume().then(sync).catch(()=>{});
   }
   function init(){
     const Audio=window.AudioContext||window.webkitAudioContext;
@@ -77,7 +84,7 @@ export function raceAudio(button) {
     ctx=new Audio();
     const gain=(value,target)=>{const g=ctx.createGain();g.gain.value=value;g.connect(target);return g;};
     const limiter=ctx.createDynamicsCompressor();limiter.threshold.value=-12;limiter.knee.value=12;limiter.ratio.value=5;limiter.attack.value=.004;limiter.release.value=.18;limiter.connect(ctx.destination);
-    master=gain(0,limiter);music=gain(MUSIC_LEVEL,master);effects=gain(.74,master);bed=gain(0,master);crowdGain=gain(0,master);
+    master=gain(0,limiter);music=gain(0,master);game=gain(0,master);effects=gain(.74,game);bed=gain(0,game);crowdGain=gain(0,game);
     noise=ctx.createBuffer(1,ctx.sampleRate*2,ctx.sampleRate);const data=noise.getChannelData(0);let seed=12633;
     for(let i=0;i<data.length;i++){seed=(Math.imul(seed,1664525)+1013904223)|0;data[i]=seed/2147483648;}
     function loopNoise(bus,type,frequency){
@@ -85,8 +92,8 @@ export function raceAudio(button) {
       source.connect(filter).connect(bus);source.start();persistent.push(source);
     }
     loopNoise(bed,'lowpass',480);loopNoise(crowdGain,'bandpass',920);
-    roadGain=gain(0,master);loopNoise(roadGain,'highpass',2400);
-    engineGain=gain(0,master);motorFilter=ctx.createBiquadFilter();motorFilter.type='lowpass';motorFilter.frequency.value=420;motorFilter.Q.value=.65;motorFilter.connect(engineGain);
+    roadGain=gain(0,game);loopNoise(roadGain,'highpass',2400);
+    engineGain=gain(0,game);motorFilter=ctx.createBiquadFilter();motorFilter.type='lowpass';motorFilter.frequency.value=420;motorFilter.Q.value=.65;motorFilter.connect(engineGain);
     for(let i=0;i<3;i++){
       const engine=ctx.createOscillator(),level=gain(i===2?.3:.36,motorFilter);
       engine.type=i===2?'triangle':'sawtooth';engine.detune.value=i===1?9:-4;engine.frequency.value=48;engine.connect(level);engine.start();motors.push(engine);persistent.push(engine);
@@ -94,7 +101,7 @@ export function raceAudio(button) {
     return true;
   }
   function cue(name){
-    if(!live())return;
+    if(!effectsLive())return;
     const at=ctx.currentTime+.012;
     if(at-(lastCue.get(name)??-Infinity)<(name==='select'?.045:.18))return;
     lastCue.set(name,at);
@@ -152,18 +159,40 @@ export function raceAudio(button) {
       if(name==='finish'){phase='finish';sync();}
     }
   }
-  const label=value=>{const b=button.querySelector('b');if(b)b.textContent=value;else button.textContent=`Sound ${value}`;};
-  button.setAttribute('aria-pressed','false');
-  button.onclick=async()=>{
-    if(disposed)return;
-    try{
-      if(!ctx&&!init()){label('unavailable');button.setAttribute('aria-label','Sound unavailable in this browser');button.disabled=true;return;}
-      enabled=!enabled;button.setAttribute('aria-pressed',String(enabled));label(enabled?'on':'off');
-      if(enabled){const resumed=ctx.resume();startMusic();await resumed;}
-      sync();if(enabled)cue('select');
-    }catch{enabled=false;button.setAttribute('aria-pressed','false');label('off');sync();}
-  };
-  document.addEventListener('visibilitychange',sync);
+  function label(key,value){
+    const button=buttons[key];button.setAttribute('aria-pressed',String(enabled[key]));
+    button.querySelector('b').textContent=value??(enabled[key]?'on':'off');
+  }
+  function setChannel(key,on){
+    enabled[key]=on;label(key);
+    if(music){
+      const now=ctx.currentTime;
+      music.gain.cancelScheduledValues(now);
+      music.gain.setTargetAtTime(enabled.music?MUSIC_LEVEL:0,now,.015);
+    }
+    sync();
+  }
+  for(const [key,button] of Object.entries(buttons)){
+    let revision=0;
+    label(key);
+    button.onclick=async()=>{
+      if(disposed)return;
+      const ticket=++revision,on=!enabled[key];
+      try{
+        if(!ctx&&!init()){
+          for(const [channel,control] of Object.entries(buttons)){label(channel,'unavailable');control.disabled=true;}
+          return;
+        }
+        setChannel(key,on);
+        if(!on)return;
+        await ctx.resume();
+        if(disposed||ticket!==revision)return;
+        sync();
+        if(key==='music')startMusic();else cue('select');
+      }catch{if(!disposed&&ticket===revision)setChannel(key,false);}
+    };
+  }
+  document.addEventListener('visibilitychange',visibility);
   return {
     cue,
     setPhase(nextPhase){
@@ -178,12 +207,13 @@ export function raceAudio(button) {
       publicMotion=speed.length?Math.max(0,Math.min(1,speed.reduce((a,b)=>a+b,0)/speed.length)):0;
       motionAt=ctx.currentTime; // The 42 ms scheduler owns all engine automation.
     },
-    setCrowd(level){if(Number.isFinite(level))crowdLevel=Math.max(0,Math.min(1,level));if(live())motionMix();},
+    setCrowd(level){if(Number.isFinite(level))crowdLevel=Math.max(0,Math.min(1,level));if(effectsLive())motionMix();},
     finish(){cue('finish');},
     dispose(){
       if(disposed)return;
-      enabled=false;sync();disposed=true;clearInterval(timer);document.removeEventListener('visibilitychange',sync);button.onclick=null;
-      button.setAttribute('aria-pressed','false');label('off');
+      disposed=true;clearInterval(timer);document.removeEventListener('visibilitychange',visibility);
+      for(const source of active){try{source.stop();}catch{/* already ended */}}
+      for(const [key,button] of Object.entries(buttons)){enabled[key]=false;label(key);button.onclick=null;}
       for(const source of persistent){try{source.stop();}catch{/* already stopped */}}
       loadingTrack?.abort();track?.stop();track?.disconnect();track=null;
       if(ctx)void ctx.close();

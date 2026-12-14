@@ -10,7 +10,7 @@
     <canvas id="track-canvas" aria-hidden="true"></canvas><div class="shade" aria-hidden="true"></div>
     <header class="top">
       <button id="home" class="brand" aria-label="APEX FEINT home"><img src="/mark.svg" alt=""><span>APEX<span class="brand-ghost"> FEINT</span></span></button>
-      <div class="topright"><button id="rules" class="utility">How to play</button><button id="sound" class="utility" aria-pressed="false" aria-label="Sound">Sound <b>off</b></button></div>
+      <div class="topright"><button id="rules" class="utility">How to play</button><button id="sound" type="button" class="utility" aria-haspopup="dialog" aria-controls="sound-settings">Sound</button></div>
     </header>
     <section id="landing" class="landing" aria-labelledby="title">
       <div class="hero"><p class="kicker"><span>01</span> HARBOUR CIRCUIT / PRESSURE DUEL</p>
@@ -55,6 +55,14 @@
     </section>
     <footer><span>APEX FEINT / HARBOUR CIRCUIT</span><small>This project is not audited, endorsed or operated by Zama. Use at your own risk.</small></footer>
     <dialog id="modal" aria-labelledby="modal-title"><button id="close" aria-label="Close" class="utility close">×</button><div id="modal-body"></div></dialog>
+    <dialog id="sound-settings" aria-labelledby="sound-title">
+      <form method="dialog"><button type="submit" class="utility close" aria-label="Close sound settings">×</button></form>
+      <div class="micro">PIT WALL / AUDIO</div><h2 id="sound-title">Sound settings</h2>
+      <div class="audio-options">
+        <button id="sound-music" type="button" class="utility" aria-pressed="false" aria-label="Music" aria-describedby="sound-music-detail" autofocus><span>Music <small id="sound-music-detail">Background soundtrack</small></span><b aria-hidden="true">off</b></button>
+        <button id="sound-effects" type="button" class="utility" aria-pressed="false" aria-label="Game sounds" aria-describedby="sound-effects-detail"><span>Game sounds <small id="sound-effects-detail">Engines, crowd and race cues</small></span><b aria-hidden="true">off</b></button>
+      </div>
+    </dialog>
   </main>
   <script type="module" src="/src/main.js"></script>
 </body>

@@ -60,3 +60,8 @@ footer{display:flex;justify-content:space-between;align-items:center;gap:12px;pa
 @media(min-width:601px) and (max-height:820px){.hero h1{font-size:clamp(92px,min(13.2vw,20.5vh),168px)}.kicker{margin-bottom:16px}.landing{padding-bottom:18px}}
 @media(max-width:950px){.command{grid-template-columns:minmax(150px,1fr) minmax(98px,.44fr)}.stint-strip span{display:none}}
 @media(max-width:600px){.command{grid-template-columns:minmax(0,1fr) 92px}.orders button span{font-size:clamp(12px,3.8vw,16px)}.orders button kbd{display:none}.at-pressure .orders{grid-template-columns:repeat(6,minmax(0,1fr))}.at-pressure .orders button{grid-column:span 2}.at-pressure .orders .pressure-call{grid-column:span 3}.controls{align-items:stretch}.lock b{display:none}.plan-slots button{font-size:9px}.stint-strip{bottom:calc(100% + 5px)}.stint-strip li{padding:3px 4px;min-width:23px;font-size:9px}}
+.audio-options{display:grid;gap:8px}
+.audio-options .utility{display:flex;justify-content:space-between;align-items:center;text-align:left;gap:10px;min-height:58px;padding:8px 12px;font-size:13px}
+.audio-options small{display:block;color:var(--mute);font:500 13px/1.3 Barlow,sans-serif;text-transform:none;letter-spacing:0}
+.audio-options b{padding:5px 8px;border:1px solid var(--line);color:var(--mute)}
+.audio-options [aria-pressed=true] b{color:var(--lime);border-color:var(--lime);background:#25301d}
